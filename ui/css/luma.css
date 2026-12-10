@@ -1,0 +1,65 @@
+/* Luma visual system, applied to the live Pengo UI. */
+:root { --tb:42px; --radius:13px; }
+.titlebar {background:var(--surface);padding-inline-start:24px}.tb-title{font-size:18px;color:var(--text);gap:10px;letter-spacing:-.5px}.tb-title img{width:26px;height:26px}.tb-controls{height:38px;align-self:flex-start}
+#app{grid-template-columns:206px minmax(0,1fr)}.sidebar{background:var(--surface);padding:26px 15px 18px;gap:5px}.sidebar .brand{display:none}.sidebar-capture{height:auto;min-height:44px;padding:11px 10px;font-size:12px;flex-wrap:wrap;justify-content:flex-start}.sidebar-capture kbd{margin-inline-start:auto;font-size:9px;color:#fff;background:#ffffff18;border:0;font-weight:500}.nav-item{font-size:12px;border-radius:9px;padding:12px;gap:10px}.nav-item.active{background:var(--accent-soft);color:var(--accent)}.nav-item.active::before{display:none}.nav-item .badge{font-size:10px}.ver{font-size:10px}.btn{font-size:11px;font-weight:550;border-radius:9px}.btn.primary{color:#fff;box-shadow:0 5px 20px rgba(80,120,255,.12)}.btn.primary:hover{box-shadow:0 8px 25px rgba(80,120,255,.22)}.btn:focus-visible,button:focus-visible,.card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.library-content{min-width:0;min-height:0;display:flex;flex-direction:column}.shelf-launch{color:var(--accent);border-color:var(--border-strong);background:var(--accent-soft);flex-shrink:0}.library-tools{padding:0 28px 16px;gap:8px;flex-wrap:wrap}.library-tools .search{min-width:130px;max-width:none;height:37px;font-size:11px;border-radius:9px}.library-tools .range{width:64px}.library-tools .select-btn{font-size:11px}.library-tools .btn.icon{height:36px;width:34px}.chips{padding:0 28px 16px;gap:6px}.chip{border-radius:7px;font-size:11px;height:30px}.chip.active{background:var(--accent-grad);color:#fff;border-color:transparent}.chip.active small{color:#ffffffcc}.scroller{padding:0 28px 40px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card-min)),1fr));gap:15px}.card{padding:7px;background:var(--surface);border-radius:13px}.card .thumb{border-radius:8px;aspect-ratio:1.49}.card:hover{border-color:var(--border-strong);box-shadow:0 12px 25px #0002}.card.selected{box-shadow:0 0 0 1px var(--accent)}.card-meta{padding:12px 5px 6px;gap:6px}.card-title{font-size:11px;font-weight:550}.card-sub{font-size:9px;gap:5px;flex-wrap:wrap}.card-actions{top:13px;inset-inline-end:13px;gap:3px}.mini{width:25px;height:26px;border-radius:6px}.mini.on{color:var(--accent)}.check{top:14px;inset-inline-start:14px;width:19px;height:19px;border-radius:50%}.card.selected .check{color:#fff}.group-head h3{font-size:12px;font-weight:550}.group-head span{font-size:10px}.library-footer{display:flex;align-items:center;gap:6px;border-top:1px solid var(--border);margin:0 28px;padding:14px 0;color:var(--text-3);font-size:9px}.library-footer span{margin-inline-start:auto}.settings-scroll{padding-top:18px}.panel{border-radius:13px}.section-title{color:var(--accent);font-size:11px}.row-title{font-size:13px;font-weight:550}.row-desc{font-size:11px;line-height:1.8}
+/* Animate entry and user interaction, never gallery layout while scrolling. */
+.view:not([hidden]){animation:luma-enter .3s var(--ease)}.card:focus-within .card-actions{opacity:1;transform:none}.nav-item{transition:background .18s,color .18s,transform .18s}.nav-item:hover{transform:translateY(-1px)}.modal{animation:luma-enter .22s var(--ease)}
+@keyframes luma-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:1150px){.scroller,.chips{padding-inline:20px}.library-tools .range{width:48px}}
+@media(max-width:980px){#app{grid-template-columns:180px minmax(0,1fr)}}
+@media(max-height:720px){}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.sidebar .nav-item{border:1px solid transparent;background:transparent}.sidebar .nav-item:hover{background:var(--accent-soft)}.sidebar .nav-item.active{background:var(--accent-soft);border-color:transparent}.sidebar .divider{background:var(--border);box-shadow:none}.sidebar .divider::after{display:none}
+
+.library-tools{padding-top:20px}.sidebar{padding-top:20px}.sidebar-capture{margin-bottom:16px}.tb-title img{width:22px;height:22px}.library-footer{padding-block:9px}.library-footer span{margin-inline-start:0}
+
+/* Category strip has its own visible, draggable horizontal scrollbar. */
+.library-layout{display:flex;flex:1;min-height:0;min-width:0}
+.library-content{flex:1}
+/* Separators sit outside the scroll viewport, so buttons cannot touch them. */
+.category-rail {
+  display:grid; grid-template-columns:2px minmax(0,1fr) 2px;
+  column-gap:16px; align-items:start; flex:0 0 52px; min-height:52px;
+  margin:0 28px 10px;
+}
+.category-rail::before,.category-rail::after {
+  content:""; width:2px; height:26px; margin-top:6px; border-radius:999px;
+  background:linear-gradient(to bottom,transparent,var(--text-3) 35%,var(--text-3) 65%,transparent);
+  opacity:0; pointer-events:none; transition:opacity .18s var(--ease);
+}
+.category-rail.is-overflowing::before,.category-rail.is-overflowing::after { opacity:.45; }
+.library-content .chips {
+  min-width:0; min-height:52px; max-width:100%;
+  margin:0; padding:3px 2px 6px; gap:8px; align-items:flex-start;
+  overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain;
+  border:0; border-radius:0; background:transparent; scrollbar-width:thin;
+  scrollbar-color:var(--border-strong) transparent;
+}
+.library-content .chip {
+  height:32px; padding:0 13px; gap:9px; border:0; border-radius:999px;
+  background:transparent; color:var(--text-2); font-size:11px; font-weight:550;
+  transition:background .18s var(--ease),color .18s var(--ease),box-shadow .18s var(--ease);
+}
+.library-content .chip:hover { background:var(--surface-2); color:var(--text); }
+.library-content .chip.active {
+  background:var(--accent-soft); color:var(--accent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 20%,transparent);
+}
+.library-content .chip small {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:21px; height:20px; padding:0 5px; border-radius:999px;
+  background:var(--surface-2); color:var(--text-3); font-size:10px;
+  font-variant-numeric:tabular-nums;
+}
+.library-content .chip.active small { background:var(--accent-soft); color:var(--accent); }
+.library-content .chips::-webkit-scrollbar { display:block; height:7px; }
+.library-content .chips::-webkit-scrollbar-track { background:transparent; }
+.library-content .chips::-webkit-scrollbar-thumb {
+  background:var(--border-strong); border:1px solid transparent;
+  background-clip:padding-box; border-radius:999px;
+}
+.library-content .chips::-webkit-scrollbar-thumb:hover { background:var(--text-3); }
+.library-content .chips:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media(max-width:1150px){.category-rail{margin-inline:20px}}

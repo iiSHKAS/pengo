@@ -24,9 +24,9 @@ Pengo uses its own signing key. Local build tools read these files outside the r
 
 | File | Purpose |
 |---|---|
-| `~/.config/pengo-release/updater.key` | Encrypted private signing key |
-| `~/.config/pengo-release/updater.password` | Private key password |
-| `~/.config/pengo-release/updater.key.pub` | Public verification key |
+| `~/Pengo-Signing-Keys/updater.key` | Encrypted private signing key |
+| `~/Pengo-Signing-Keys/updater.password` | Private key password |
+| `~/Pengo-Signing-Keys/updater.key.pub` | Public verification key |
 
 The directory uses permissions `700`; files use `600`. Only the public key is embedded in `src-tauri/tauri.conf.json`. Keep a secure backup of all three files: installed clients need the matching key for future updates. Never commit the private key or password, or upload them as release assets.
 

@@ -16,6 +16,7 @@ pub struct Settings {
     pub shortcut_window: String,
     /// Instantly captures the whole screen the mouse is on ("" = disabled).
     pub shortcut_screen: String,
+    pub shortcut_shelf: String,
     /// Format of saved captures: "png" | "jpg" | "webp" | "bmp".
     pub image_format: String,
     /// JPEG quality, 1..=100.
@@ -53,6 +54,7 @@ impl Default for Settings {
             shortcut_fallback: false,
             shortcut_window: "Ctrl+Alt+W".into(),
             shortcut_screen: "Ctrl+Alt+S".into(),
+            shortcut_shelf: "Ctrl+Shift+Space".into(),
             image_format: "png".into(),
             jpeg_quality: 90,
             copy_to_clipboard: true,

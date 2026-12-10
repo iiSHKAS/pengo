@@ -16,7 +16,7 @@ const win = window.__TAURI__.window.getCurrentWindow();
 
 function renderTitlebar() {
   const bar = $('#titlebar');
-  bar.innerHTML = `<div class="tb-title" data-tauri-drag-region><img src="assets/pengo.png" alt="">Pengo</div>
+  bar.innerHTML = `<div class="tb-title" data-tauri-drag-region><img src="assets/pengo.png" alt="Pengo"></div>
     <div class="tb-controls">
       <button class="tb-btn" id="tb-min" title="Minimize"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
       <button class="tb-btn" id="tb-max" title="Maximize"><svg width="12" height="12" viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
@@ -54,11 +54,13 @@ function renderSidebar() {
       <div class="brand-mark"><img src="assets/pengo.png" alt=""></div>
       <div><div class="brand-name">Pengo</div></div>
     </div>
+    <button class="btn primary sidebar-capture" id="nav-capture">${icon("capture", 19)}${esc(t("capture"))}<kbd>${esc(shortcutLabel())}</kbd></button>
     <button class="nav-item ${S.view === 'library' ? 'active' : ''}" data-nav="library">${icon('library', 19)}<span>${esc(t('nav.library'))}</span><span class="badge">${S.items.length}</span></button>
     <button class="nav-item ${S.view === 'favorites' ? 'active' : ''}" data-nav="favorites">${icon('star', 19)}<span>${esc(t('nav.favorites'))}</span><span class="badge">${fav || ''}</span></button>
     <div class="sidebar-spacer"></div>
     <button class="nav-item ${S.view === 'settings' ? 'active' : ''}" data-nav="settings">${icon('settings', 19)}<span>${esc(t('nav.settings'))}</span></button>
     <div class="sidebar-foot"><div class="divider"></div><div class="ver"><i></i>${esc(t('set.version'))} ${esc(env?.version || '')}</div></div>`;
+  $('#nav-capture').onclick = startCapture;
   $$('[data-nav]').forEach(b => (b.onclick = () => navigate(b.dataset.nav)));
 }
 
@@ -118,6 +120,8 @@ async function composeCapture(p) {
 async function init() {
   S.settings = await api.getSettings();
   S.env = await api.envInfo();
+  // Layer-shell desktops get an opaque window (a transparent one is not painted by KWin).
+  document.documentElement.toggleAttribute('data-opaque', S.env.backend === 'wayland');
   try { S.cardSize = +localStorage.cardSize || 250; } catch {}
   document.documentElement.style.setProperty('--card-min', `${S.cardSize}px`);
   applyAppearance();
@@ -137,6 +141,7 @@ async function init() {
 
   await initUpdates();
   await initShortcutFallback();
+  await listen('shelf-error', ev => toast(String(ev.payload), 'err'));
   await listen('captured', () => { reload(); toast(t('toast.captured')); });
   await listen('library-changed', () => reload());
   await listen('open-editor', ev => openEditor(ev.payload));

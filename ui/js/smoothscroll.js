@@ -27,6 +27,7 @@ function run(el) {
 }
 
 document.addEventListener('wheel', e => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || !e.deltaY) return;
   let dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
   if (Math.abs(dy) < NOTCH_MIN) return;

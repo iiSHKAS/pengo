@@ -16,7 +16,7 @@ cli = root / "node_modules/@tauri-apps/cli/tauri.js"
 if not cli.exists():
     sys.exit("Run npm ci first.")
 env = os.environ.copy()
-key_dir = Path(env.get("PENGO_SIGNING_DIR", str(Path.home() / ".config/pengo-release")))
+key_dir = Path(env.get("PENGO_SIGNING_DIR", str(Path.home() / "Pengo-Signing-Keys")))
 for name, filename in [("TAURI_SIGNING_PRIVATE_KEY", "updater.key"), ("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "updater.password"), ("TAURI_UPDATER_PUBLIC_KEY", "updater.key.pub")]:
     if name not in env:
         file = key_dir / filename

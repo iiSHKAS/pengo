@@ -1,6 +1,6 @@
 [package]
 name = "pengo"
-version = "0.1.1"
+version = "0.1.5"
 description = "Pengo - screenshot capture, library and editor"
 edition = "2021"
 
@@ -24,6 +24,11 @@ regex = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp"] }
 x11rb = { version = "0.13", features = ["randr"] }
 zbus = "5"
+# Wayland desktops other than GNOME: output discovery, frame capture, layer shell windows.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+gtk = "0.18"
 arboard = "3"
 evdev = "0.13.2"
 libc = "0.2"

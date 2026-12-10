@@ -6,3 +6,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor
 .tag { position: absolute; left: 0; top: -26px; white-space: nowrap; padding: 3px 9px; border-radius: 7px; color: #fff; font-weight: 650; background: rgba(15,16,22,.88); }
 .sel.bottom .tag { top: auto; bottom: -26px; }
 .hint { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 12px; color: #fff; font-weight: 600; background: rgba(15,16,22,.85); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(10px); pointer-events: none; transition: opacity .3s; }
+
+/* Capture overlay shares the library's Luma palette. */
+.dim{background:rgba(0,0,0,.48)}
+.sel{box-shadow:0 0 0 1px #7c83ff,0 0 0 3px #14172299}
+.tag{background:#18181cf5;color:#eceef4;border:1px solid #7c83ff40;border-radius:8px;padding:4px 10px;font-weight:500}
+.hint{background:#18181cf5;border-color:#7c83ff40;color:#eceef4;padding:12px 20px;border-radius:14px;font-weight:500;box-shadow:0 10px 32px #0005;animation:hint-in .25s ease-out}
+@keyframes hint-in{from{opacity:0;margin-top:-6px}to{opacity:1;margin-top:0}}
+@media(prefers-reduced-motion:reduce){.hint{animation:none;transition:none}}

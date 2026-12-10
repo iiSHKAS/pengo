@@ -1,3 +1,4 @@
+mod shelf;
 mod autostart;
 mod capture;
 mod clipboard;
@@ -11,6 +12,9 @@ mod restart;
 mod shortcuts;
 mod input_shortcuts;
 mod linux_shortcuts;
+mod desktop_entry;
+mod portal;
+mod portal_shortcuts;
 
 use capture::Backend;
 use serde::Serialize;
@@ -27,6 +31,8 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub backend: Backend,
     pub frozen: Mutex<Option<capture::x11::Frozen>>,
+    /// Frozen frames of a layer-shell capture in progress (Wayland desktops other than GNOME).
+    pub layer: Mutex<Option<capture::overlay::Session>>,
     pub restore_main: AtomicBool,
     pub gnome_reachable: AtomicBool,
     pub tray_ok: AtomicBool,
@@ -62,11 +68,11 @@ fn set_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> R
     if restart::is_restarting() { return Err("Application is restarting".into()); }
     // Only set_auto_update may change this preference: it cancels in-flight work.
     settings.auto_update_enabled = old.auto_update_enabled;
-    for shortcut in [&mut settings.shortcut, &mut settings.shortcut_window, &mut settings.shortcut_screen] {
+    for shortcut in [&mut settings.shortcut, &mut settings.shortcut_window, &mut settings.shortcut_screen, &mut settings.shortcut_shelf] {
         *shortcut = shortcut.split('+').map(capture::gnome::canonical_key).collect::<Vec<_>>().join("+");
     }
     let changed = (settings.shortcut_fallback && !shortcuts::shortcut_status().active) || old.shortcut != settings.shortcut || old.shortcut_window != settings.shortcut_window
-        || old.shortcut_screen != settings.shortcut_screen || old.shortcut_fallback != settings.shortcut_fallback;
+        || old.shortcut_screen != settings.shortcut_screen || old.shortcut_shelf != settings.shortcut_shelf || old.shortcut_fallback != settings.shortcut_fallback;
     // Reject invalid/duplicate bindings before touching live registrations.
     if changed {
         input_shortcuts::validate(shortcuts::bindings(&settings, state.backend))?;
@@ -87,11 +93,13 @@ fn set_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> R
     }
     settings.image_format = capture::format_ext(&settings.image_format).to_string();
     settings.jpeg_quality = settings.jpeg_quality.clamp(1, 100);
+    let shelf_changed = old.output_dir != settings.output_dir || old.theme != settings.theme || old.language != settings.language;
     if let Err(e) = state.settings.set(settings) {
         if changed { let _ = shortcuts::configure(&app, &old); }
         let _ = autostart::set(old.start_with_system);
         return Err(e);
     }
+    if shelf_changed { shelf::close(); }
     Ok(())
 }
 
@@ -115,6 +123,7 @@ fn env_info(state: State<AppState>) -> EnvInfo {
         reachable: match state.backend {
             Backend::Gnome => capture::gnome::extension_reachable(),
             Backend::X11 => true,
+            Backend::Layer => capture::overlay::ready().is_ok(),
             Backend::Unsupported => false,
         },
         binding: None,
@@ -320,6 +329,44 @@ fn overlay_done(app: AppHandle, selection: Option<capture::Selection>) {
     capture::overlay_done(&app, selection);
 }
 
+/// Layer-shell capture: frozen frame + pickable windows for the overlay window that asks.
+#[tauri::command]
+fn layer_state(app: AppHandle, window: tauri::WebviewWindow) -> Result<capture::overlay::LayerState, String> {
+    capture::overlay::state(&app, window.label())
+}
+
+/// Raw RGBA pixels of this output's frozen frame.
+#[tauri::command]
+fn layer_frame(app: AppHandle, window: tauri::WebviewWindow) -> Result<tauri::ipc::Response, String> {
+    capture::overlay::frame(&app, window.label()).map(tauri::ipc::Response::new)
+}
+
+/// The page opened or closed a text box.
+#[tauri::command]
+fn layer_typing(active: bool) {
+    capture::overlay::set_typing(active);
+}
+
+/// The layer-shell page has drawn its frozen frame and may be shown.
+#[tauri::command]
+fn layer_ready(window: tauri::WebviewWindow) {
+    capture::overlay::show_ready(&window);
+}
+
+#[tauri::command]
+fn layer_done(app: AppHandle, pick: Option<capture::overlay::Pick>) {
+    capture::overlay::done(&app, pick);
+}
+
+/// Layer-shell capture with drawings: the page sends the finished PNG.
+#[tauri::command]
+fn layer_finish(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("expected raw bytes".into()) };
+    let label = header(&request, "x-label").unwrap_or_else(|| "capture".into());
+    capture::overlay::finish(&app, data.clone(), &label);
+    Ok(())
+}
+
 #[tauri::command]
 fn install_extension(app: AppHandle) -> String {
     let msg = capture::gnome::install_extension();
@@ -362,7 +409,8 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let cap = MenuItem::with_id(app, "capture", "Capture", true, None::<&str>)?;
     let restart = MenuItem::with_id(app, "restart", "Restart Application", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &cap, &restart, &quit])?;
+    let shelf = MenuItem::with_id(app, "shelf", "Screenshot shelf", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &cap, &shelf, &restart, &quit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().cloned().ok_or(tauri::Error::WindowNotFound)?)
         .tooltip("Pengo")
@@ -371,6 +419,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .on_menu_event(|app, ev| match ev.id.as_ref() {
             "open" => capture::show_main(app),
             "capture" => capture::start(app),
+            "shelf" => { if let Err(e) = shelf::toggle_shelf(app.clone()) { log(app, e); } },
             "restart" => {
                 if let Err(e) = restart::restart_app(app.clone()) { log(app, format!("Restart failed: {e}")); }
             }
@@ -396,7 +445,20 @@ fn settings_start_with_system(app: &AppHandle) -> bool {
 }
 
 pub fn run() {
+    // Layer-shell desktops only: re-executes once with libgtk-layer-shell preloaded.
+    capture::layer::preload_if_needed();
     restart::wait_for_restart_parent();
+    let mut context = tauri::generate_context!();
+    if Backend::detect() == Backend::Layer {
+        // KWin does not repaint a transparent WebKit window correctly: whole regions (sidebar,
+        // title bar) stay empty after a hover. These desktops get an opaque window from the
+        // start; GNOME and X11 keep the transparent, rounded one.
+        for window in context.config_mut().app.windows.iter_mut() {
+            window.transparent = false;
+        }
+        // The taskbar finds Pengo's icon through pengo.desktop; write it before any window exists.
+        desktop_entry::ensure();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if shortcuts::relay(app, &args) {
@@ -427,6 +489,7 @@ pub fn run() {
                 settings: SettingsStore::load(config_dir),
                 backend: Backend::detect(),
                 frozen: Mutex::new(None),
+                layer: Mutex::new(None),
                 restore_main: AtomicBool::new(false),
                 gnome_reachable: AtomicBool::new(false),
                 tray_ok: AtomicBool::new(false),
@@ -441,6 +504,10 @@ pub fn run() {
                 app.state::<AppState>().tray_ok.store(true, Ordering::Relaxed);
             }
 
+            if backend == Backend::Layer {
+                capture::overlay::init_on_main_thread();
+                capture::overlay::warm(&handle);
+            }
             if backend == Backend::Gnome {
                 capture::gnome::spawn_poller(handle.clone());
                 // Remove the previous direct-to-extension bindings once on migration.
@@ -518,17 +585,18 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            get_settings, set_settings, env_info, get_log, list_items, thumbnail, delete_items,
+            shelf::toggle_shelf, get_settings, set_settings, env_info, get_log, list_items, thumbnail, delete_items,
             rename_item, reveal_item, open_external, copy_item, copy_bytes, read_file, save_image, finish_compose,
-            start_capture, overlay_state, overlay_done, install_extension, js_log, quit_app,
+            start_capture, overlay_state, overlay_done, layer_state, layer_frame, layer_typing, layer_ready, layer_done, layer_finish, install_extension, js_log, quit_app,
             shortcuts::shortcut_status, input_shortcuts::enable_input_shortcut_access,
             updates::get_update_status, updates::set_auto_update, updates::check_and_install_update, restart::restart_app
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Pengo")
         .run(|app, event| {
             // Global shortcuts live only as long as the app does.
             if let tauri::RunEvent::Exit = event {
+                shelf::close();
                 shortcuts::shutdown(app);
             }
         });

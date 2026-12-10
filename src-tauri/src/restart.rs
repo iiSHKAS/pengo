@@ -71,7 +71,7 @@ fn normalize_restart_executable(executable: PathBuf) -> PathBuf {
 
 // Relaunch the outer AppImage with a fresh runtime environment, not paths
 // into the previous image's FUSE mount. Keep session/driver overrides.
-fn clean_appimage_environment(command: &mut Command) {
+pub(crate) fn clean_appimage_environment(command: &mut Command) {
     if std::env::var_os("APPIMAGE").is_none() {
         return;
     }

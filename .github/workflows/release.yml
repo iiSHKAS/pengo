@@ -68,7 +68,13 @@ jobs:
             librsvg2-dev \
             squashfs-tools \
             libfuse2t64 \
+            libgtk-layer-shell0 \
             clang
+
+      - name: Bundle libgtk-layer-shell for layer-shell desktops
+        run: |
+          mkdir -p src-tauri/bundle-libs
+          cp -L "$(ldconfig -p | awk '/libgtk-layer-shell\.so\.0 / {print $NF; exit}')" src-tauri/bundle-libs/libgtk-layer-shell.so.0
 
       - run: npm ci
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml

@@ -1,0 +1,40 @@
+/* Layer-shell capture overlay (Wayland desktops other than GNOME). Builds on overlay.css. */
+html, body { background: transparent; }
+#base, #live { position: fixed; pointer-events: none; }
+#base { will-change: transform; }
+#base { left: 0; top: 0; width: 100vw; height: 100vh; image-rendering: auto; }
+#live { left: 0; top: 0; width: 100vw; height: 100vh; overflow: visible; }
+.dim { z-index: 2; }
+.sel { z-index: 3; }
+body.drawing { cursor: crosshair; }
+body.typing { cursor: text; }
+
+#txt {
+  position: fixed; z-index: 6; min-width: 160px; max-width: 70vw; resize: none; overflow: hidden;
+  padding: 2px 6px; margin: 0; border: 1px solid rgba(255,255,255,.7); border-radius: 4px;
+  background: rgba(0,0,0,.35); outline: none; font-family: "Inter", "Noto Sans Arabic", "Cantarell", system-ui, sans-serif;
+  line-height: 1.2; caret-color: #fff;
+}
+
+.bar {
+  position: fixed; z-index: 7; top: 14px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 6px; align-items: center;
+  max-width: calc(100vw - 32px); padding: 8px 10px; border-radius: 16px;
+  background: #18181cf5; color: #eceef4; border: 1px solid #7c83ff40; box-shadow: 0 10px 32px #0006;
+  user-select: none; cursor: default;
+}
+.bar .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; }
+.bar button {
+  all: unset; box-sizing: border-box; display: grid; place-items: center; width: 34px; height: 34px;
+  border-radius: 10px; color: #eceef4; cursor: pointer;
+}
+.bar button:hover { background: #ffffff1c; }
+.bar button.on { background: #7c83ff; color: #fff; }
+.bar button:focus-visible { outline: 2px solid #7c83ff; outline-offset: 1px; }
+.bar button[disabled] { opacity: .35; pointer-events: none; }
+.bar .sep { width: 1px; height: 22px; background: #ffffff26; margin: 0 4px; }
+.bar .sw { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; background: var(--c); box-shadow: inset 0 0 0 1px #0006; }
+.bar .sw.on { border-color: #fff; background: var(--c); }
+.bar .seg { width: auto; min-width: 34px; padding: 0 9px; font: 600 12px/1 system-ui, "Noto Sans Arabic", sans-serif; }
+.bar .lbl { font: 600 12px/1 system-ui, "Noto Sans Arabic", sans-serif; opacity: .7; padding: 0 4px; }
+.bar .ic { pointer-events: none; }

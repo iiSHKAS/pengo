@@ -16,8 +16,10 @@ never prevents disabling the reader. A disconnected keyboard is detected and
 new devices are scanned every three seconds. Repeated keydown events are ignored.
 
 The fallback only changes shortcut delivery. Capture still requires X11 or the
-WinProbe GNOME extension. Other Wayland compositors still have no capture backend.
-Window and screen instant shortcuts support X11 and GNOME Wayland. The new X11
+WinProbe GNOME extension, or a Wayland desktop with layer shell
+([guide](wayland-layer-shell.md)), where the GlobalShortcuts portal is used before
+the fallback is offered. Other Wayland compositors still have no capture backend.
+Window and screen instant shortcuts support X11, GNOME Wayland and layer-shell desktops. The new X11
 instant capture support has not yet been tested in an X11 desktop session. On X11,
 window capture crops the visible desktop rectangle, so overlapping content remains
 visible. Screen capture selects the monitor under the pointer through RandR,

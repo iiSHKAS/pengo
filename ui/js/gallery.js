@@ -10,6 +10,7 @@ import { openEditor } from './editor.js';
 const root = () => $('#view-library');
 let lastClicked = -1;
 let sortSel;
+let categoryResizeObserver;
 let visible = [];          // items currently shown, in display order
 
 // ---------------------------------------------------------------- data
@@ -65,25 +66,26 @@ function timeLabel(ts) {
 
 // ---------------------------------------------------------------- render
 export function renderShell() {
+  categoryResizeObserver?.disconnect();
   const r = root();
   r.innerHTML = `
-    <div class="topbar">
-      <div>
-        <h1 class="page-title" id="lib-title"></h1>
-        <div class="page-sub" id="lib-sub"></div>
-      </div>
-      <div class="spacer"></div>
-      <label class="search">${icon('search', 17)}<input id="q" type="text" spellcheck="false"></label>
+    <div class="library-layout"><div class="library-content">
+    <div class="topbar library-tools">
+      <label class="search">${icon('search', 17)}<input id="q" type="text" spellcheck="false" aria-label="${esc(t('search.placeholder'))}"></label>
       <span data-slot="sort"></span>
-      <input class="range" id="size" type="range" min="170" max="420" step="10" title="">
+      <button class="btn icon shelf-launch" id="lib-shelf" title="${esc(t('shelf.open'))}" aria-label="${esc(t('shelf.open'))}">${icon('image', 17)}</button>
+      <input class="range" id="size" type="range" min="170" max="420" step="10" aria-label="${esc(t('luma.thumbnailSize'))}">
       <button class="btn icon" id="refresh" title="">${icon('refresh', 17)}</button>
     </div>
-    <div class="chips" id="chips"></div>
+    <div class="category-rail" id="category-rail"><div class="chips" id="chips" tabindex="0" role="region" aria-label="${esc(t('filter.categories'))}"></div></div>
     <div class="scroller" id="scroller"></div>
+    <div class="library-footer"><span id="library-total"></span></div>
+    </div></div>
     <div class="selbar" id="selbar" hidden></div>`;
 
   sortSel = Select({ value: S.sort, onChange: v => { S.sort = v; render(); } });
   mountSlots(r, { sort: sortSel });
+  $('#lib-shelf', r).onclick = () => api.toggleShelf().catch(e => toast(String(e), 'err'));
   const q = $('#q', r);
   q.addEventListener('input', debounce(() => { S.query = q.value; render(); }, 90));
   const size = $('#size', r);
@@ -93,6 +95,23 @@ export function renderShell() {
   const sc = $('#scroller', r);
   sc.addEventListener('click', onGridClick);
   sc.addEventListener('contextmenu', onContext);
+  sc.addEventListener('keydown', e => {
+    if (!e.target.matches('.card') || !['Enter', ' '].includes(e.key)) return;
+    e.preventDefault();
+    openViewer(visible, +e.target.dataset.i);
+  });
+  const chips = $('#chips', r);
+  categoryResizeObserver = new ResizeObserver(updateCategoryOverflow);
+  categoryResizeObserver.observe(chips);
+  chips.addEventListener('wheel', e => {
+    if (e.ctrlKey || e.metaKey || chips.scrollWidth <= chips.clientWidth) return;
+    // Trackpad horizontal movement stays native; vertical wheels browse categories.
+    if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? chips.clientWidth : 1;
+    const direction = getComputedStyle(chips).direction === 'rtl' ? -1 : 1;
+    chips.scrollLeft += e.deltaY * unit * direction;
+  }, { passive: false });
   applyLabels();
 }
 
@@ -115,9 +134,8 @@ export function render() {
   if (!$('#scroller', r)) return;
   applyLabels();
   const fav = S.view === 'favorites';
-  $('#lib-title', r).textContent = fav ? t('nav.favorites') : t('nav.library');
   visible = filtered();
-  $('#lib-sub', r).textContent = t('count.items', visible.length);
+  $('#library-total', r).textContent = t('count.items', visible.length);
   renderChips();
 
   const sc = $('#scroller', r);
@@ -154,24 +172,35 @@ export function render() {
   updateSelbar();
 }
 
+function updateCategoryOverflow() {
+  const chips = $('#chips', root());
+  if (!chips) return;
+  $('#category-rail', root()).classList.toggle('is-overflowing',
+    !chips.hidden && chips.clientWidth > 0 && chips.scrollWidth > chips.clientWidth + 1);
+}
+
 function renderChips() {
   const counts = new Map();
   const base = S.items.filter(i => S.view !== 'favorites' || isFav(i.path));
   for (const it of base) counts.set(it.app || '—', (counts.get(it.app || '—') || 0) + 1);
   if (S.app !== 'all' && !counts.has(S.app)) S.app = 'all';
-  const apps = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const apps = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   const chips = $('#chips', root());
+  const scrollLeft = chips.scrollLeft;
   chips.hidden = apps.length < 2;
+  $('#category-rail', root()).hidden = chips.hidden;
   chips.innerHTML =
     `<button class="chip ${S.app === 'all' ? 'active' : ''}" data-app="all">${esc(t('filter.all'))} <small>${base.length}</small></button>` +
     apps.map(([a, n]) => `<button class="chip ${S.app === a ? 'active' : ''}" data-app="${esc(a)}">${esc(a)} <small>${n}</small></button>`).join('');
+  chips.scrollLeft = scrollLeft;
+  updateCategoryOverflow();
   $$('.chip', chips).forEach(c => (c.onclick = () => { S.app = c.dataset.app; render(); }));
 }
 
 function cardHtml(it, i) {
   const sel = S.selected.has(it.path);
   const fav = isFav(it.path);
-  return `<div class="card ${sel ? 'selected' : ''}" data-i="${i}" data-path="${esc(it.path)}">
+  return `<div tabindex="0" role="button" aria-label="${esc(displayName(it))}" class="card ${sel ? 'selected' : ''}" data-i="${i}" data-path="${esc(it.path)}">
     <div class="thumb"><div class="skeleton"></div><img alt="" data-src="${esc(it.path)}" draggable="false"></div>
     <div class="check">${icon('check', 15)}</div>
     <div class="card-actions">

@@ -6,6 +6,7 @@ export const listen = tauri.event.listen;
 const enc = v => encodeURIComponent(v);
 
 export const api = {
+  toggleShelf: () => invoke('toggle_shelf'),
   getUpdateStatus: () => invoke('get_update_status'),
   setAutoUpdate: enabled => invoke('set_auto_update', { enabled }),
   checkAndInstallUpdate: () => invoke('check_and_install_update'),

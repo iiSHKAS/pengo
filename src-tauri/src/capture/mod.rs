@@ -2,6 +2,10 @@
 //! X11 overlay flow. GNOME/Wayland lives in `gnome`.
 
 pub mod gnome;
+pub mod layer;
+pub mod overlay;
+pub mod wayland;
+pub mod wm;
 pub mod x11;
 
 use crate::{library, log, util, AppState};
@@ -16,6 +20,8 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 pub enum Backend {
     X11,
     Gnome,
+    /// Any other Wayland desktop that offers wlr-layer-shell (KDE, Sway, Hyprland, ...).
+    Layer,
     Unsupported,
 }
 
@@ -27,6 +33,8 @@ impl Backend {
         if wayland {
             if desktop.contains("gnome") || desktop.contains("zorin") || desktop.contains("ubuntu") {
                 Backend::Gnome
+            } else if wayland::caps().is_some_and(|c| c.layer_shell) {
+                Backend::Layer
             } else {
                 Backend::Unsupported
             }
@@ -41,6 +49,7 @@ impl Backend {
         match self {
             Backend::X11 => "x11",
             Backend::Gnome => "gnome",
+            Backend::Layer => "wayland",
             Backend::Unsupported => "unsupported",
         }
     }
@@ -84,7 +93,7 @@ pub fn show_main(app: &AppHandle) {
                 Backend::X11 => {
                     let _ = x11::activate_own_window();
                 }
-                Backend::Unsupported => {}
+                Backend::Layer | Backend::Unsupported => {}
             }
         }
     });
@@ -93,6 +102,7 @@ pub fn show_main(app: &AppHandle) {
 // ------------------------------------------------------------ entry point
 
 pub fn start(app: &AppHandle) {
+    crate::shelf::close();
     let backend = app.state::<AppState>().backend;
     match backend {
         Backend::Gnome => gnome::toggle(app),
@@ -108,15 +118,17 @@ pub fn start(app: &AppHandle) {
                 }
             });
         }
+        Backend::Layer => overlay::start(app),
         Backend::Unsupported => log(
             app,
-            "Capture isn't supported on this session yet (only X11 and GNOME/Wayland for now).",
+            "Capture isn't supported on this session yet (needs X11, GNOME, or a Wayland desktop with layer shell).",
         ),
     }
 }
 
 /// Instant capture runs on the shortcut worker, without changing focus first.
 pub fn capture_mode(app: &AppHandle, action: &str) {
+    crate::shelf::close();
     match app.state::<AppState>().backend {
         Backend::Gnome => gnome::capture_mode(app, action),
         Backend::X11 => {
@@ -134,6 +146,7 @@ pub fn capture_mode(app: &AppHandle, action: &str) {
                 log(app, format!("capture failed: {error}"));
             }
         }
+        Backend::Layer => overlay::capture_mode(app, action),
         Backend::Unsupported => {}
     }
 }

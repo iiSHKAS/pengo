@@ -56,8 +56,9 @@ pub fn bindings(settings: &Settings, backend: capture::Backend) -> HashMap<Strin
         ("region", &settings.shortcut),
         ("window", &settings.shortcut_window),
         ("screen", &settings.shortcut_screen),
+        ("shelf", &settings.shortcut_shelf),
     ] {
-        if !shortcut.is_empty() && (action == "region" || backend != capture::Backend::Unsupported) {
+        if !shortcut.is_empty() && (action == "region" || action == "shelf" || backend != capture::Backend::Unsupported) {
             bindings.insert(action.into(), crate::x11_accel(shortcut));
         }
     }
@@ -70,6 +71,7 @@ pub fn configure(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     input_shortcuts::validate(bindings.clone())?;
     SOURCE.store(0, Ordering::Release);
     input_shortcuts::stop();
+    crate::portal_shortcuts::stop();
     let result = (|| {
         if let Err(e) = app.global_shortcut().unregister_all() {
             // Native callbacks are gated by SOURCE even when cleanup fails.
@@ -127,9 +129,17 @@ pub fn configure(app: &AppHandle, settings: &Settings) -> Result<(), String> {
                         }
                     }
                 }
+                linux_shortcuts::ShortcutBackend::Portal => {
+                    let handle = app.clone();
+                    crate::portal_shortcuts::start(
+                        crate::portal_shortcuts::APP_ID,
+                        &bindings,
+                        move |action| dispatch(&handle, &action, false),
+                    )?;
+                }
                 linux_shortcuts::ShortcutBackend::Unsupported => {
                     return Err(
-                        "Native global shortcuts currently support X11 and GNOME Wayland only."
+                        "Native global shortcuts currently support X11, GNOME Wayland and desktops with the GlobalShortcuts portal only."
                             .into(),
                     )
                 }
@@ -158,6 +168,7 @@ pub fn dispatch(app: &AppHandle, action: &str, input: bool) {
             return;
         }
         match action.as_str() {
+            "shelf" => { if let Err(e) = crate::shelf::toggle_shelf(app.clone()) { crate::log(&app, e); } },
             "region" => capture::start(&app),
             "window" | "screen" => {
                 capture::capture_mode(&app, &action)
@@ -167,6 +178,11 @@ pub fn dispatch(app: &AppHandle, action: &str, input: bool) {
     });
 }
 pub fn relay(app: &AppHandle, args: &[String]) -> bool {
+    // Explicit CLI entry point also works without a registered shortcut backend.
+    if args.iter().any(|a| a == "--shelf") {
+        if let Err(e) = crate::shelf::toggle_shelf(app.clone()) { crate::log(app, e); }
+        return true;
+    }
     if let Some(i) = args.iter().position(|a| a == "--shortcut") {
         if let Some(action) = args.get(i + 1) {
             dispatch(app, action, false);
@@ -179,9 +195,33 @@ pub fn relay(app: &AppHandle, args: &[String]) -> bool {
 pub fn shutdown(app: &AppHandle) {
     SOURCE.store(0, Ordering::Release);
     input_shortcuts::stop();
+    crate::portal_shortcuts::stop();
     let _ = app.global_shortcut().unregister_all();
     if linux_shortcuts::detect_shortcut_backend() == linux_shortcuts::ShortcutBackend::GnomeWayland
     {
         let _ = linux_shortcuts::sync_gnome_shortcuts(app.clone(), false, HashMap::new());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_settings_receive_shelf_binding_on_unsupported_capture_desktops() {
+        let settings: Settings = serde_json::from_str(r#"{"shortcut":"Ctrl+Shift+E"}"#).unwrap();
+        let actions = bindings(&settings, capture::Backend::Unsupported);
+        assert_eq!(actions.get("shelf").map(String::as_str), Some("Ctrl+Shift+Space"));
+        assert!(!actions.contains_key("screen"));
+        assert!(input_shortcuts::validate(actions).is_ok());
+    }
+
+    #[test]
+    fn shelf_can_be_disabled_and_cannot_duplicate_capture() {
+        let mut settings = Settings::default();
+        settings.shortcut_shelf.clear();
+        assert!(!bindings(&settings, capture::Backend::X11).contains_key("shelf"));
+        settings.shortcut_shelf = settings.shortcut.clone();
+        assert!(input_shortcuts::validate(bindings(&settings, capture::Backend::X11)).is_err());
     }
 }

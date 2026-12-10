@@ -30,6 +30,9 @@ pub enum ShortcutBackend {
     /// Wayland on GNOME: drive shortcuts through `gsettings` custom
     /// keybindings instead of the plugin grab.
     GnomeWayland,
+    /// Wayland desktop whose portal implements GlobalShortcuts (KDE Plasma, Hyprland, COSMIC...):
+    /// the compositor grabs the keys and reports presses through D-Bus.
+    Portal,
     /// Wayland without a supported native integration. The frontend offers
     /// opt-in evdev access; an XWayland grab is not global on this desktop.
     Unsupported,
@@ -60,6 +63,8 @@ pub fn detect_shortcut_backend() -> ShortcutBackend {
         ShortcutBackend::X11
     } else if is_gnome() && gsettings_available() {
         ShortcutBackend::GnomeWayland
+    } else if !is_gnome() && crate::portal_shortcuts::available() {
+        ShortcutBackend::Portal
     } else {
         ShortcutBackend::Unsupported
     }
@@ -90,7 +95,7 @@ fn to_gtk_accelerator(shortcut: &str) -> Option<String> {
     Some(accelerator)
 }
 
-fn gtk_keysym(key: &str) -> Option<String> {
+pub(crate) fn gtk_keysym(key: &str) -> Option<String> {
     if let Some(fkey) = key.strip_prefix('F') {
         if !fkey.is_empty() && fkey.chars().all(|c| c.is_ascii_digit()) {
             return Some(key.to_string());

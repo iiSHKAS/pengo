@@ -9,7 +9,7 @@ import sys
 
 repo = "iiSHKAS/pengo"
 root = Path(__file__).resolve().parents[2]
-key_dir = Path(os.environ.get("PENGO_SIGNING_DIR", str(Path.home() / ".config/pengo-release")))
+key_dir = Path(os.environ.get("PENGO_SIGNING_DIR", str(Path.home() / "Pengo-Signing-Keys")))
 if not shutil.which("gh"):
     sys.exit("Install GitHub CLI and run gh auth login first.")
 subprocess.run(["gh", "auth", "status"], check=True)

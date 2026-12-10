@@ -53,6 +53,8 @@ html, body { height: 100%; margin: 0; }
    rounded `.window` card draws the app, so the corners show the desktop through. */
 :root { --win-radius: 12px; }
 html, body { background: transparent; }
+html[data-opaque], html[data-opaque] body { background: var(--bg); }
+html[data-opaque] .window { border-radius: 0; border: 0; }
 .window {
   position: relative; height: 100%; overflow: hidden; border-radius: var(--win-radius);
   /* Solid on purpose: a radial-gradient background under scrolling content is re-rasterised

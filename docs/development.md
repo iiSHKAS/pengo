@@ -40,7 +40,8 @@ pengo --capture
 | Path | Responsibility |
 |---|---|
 | `src-tauri/src/lib.rs` | Application state, IPC commands, tray, and lifecycle |
-| `src-tauri/src/capture/` | X11 and GNOME capture backends and image saving |
+| `src-tauri/src/capture/` | X11, GNOME and layer-shell capture backends and image saving |
+| `src-tauri/src/portal_shortcuts.rs` | GlobalShortcuts portal session for KDE, Hyprland and COSMIC |
 | `src-tauri/src/shortcuts.rs` | Shortcut registration, dispatch, and fallback selection |
 | `src-tauri/src/linux_shortcuts.rs` | GNOME custom keybindings and D-Bus relay |
 | `src-tauri/src/input_shortcuts.rs` | Opt-in evdev listener and keyboard permission setup |

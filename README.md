@@ -9,7 +9,7 @@ Pengo brings screen capture, an image library, and an annotation editor into one
 
 ## Features
 
-- **Capture:** select a region or window on X11 and GNOME Wayland. Both backends also support instant capture of the window or screen under the pointer.
+- **Capture:** select a region or window on X11, GNOME Wayland, and Wayland desktops with layer shell (KDE Plasma, Sway, Hyprland and others). Every backend supports instant capture of the window or screen under the pointer, and the layer-shell overlay includes the drawing tools.
 - **Annotate:** add text, arrows, shapes, numbered steps, freehand drawings, and highlights. Crop images or use blur and pixelation tools.
 - **Organize:** browse thumbnails, search, sort, mark favorites, rename images, and open their location in the file manager.
 - **Save and copy:** choose PNG, JPG, WebP, or BMP, adjust JPEG quality, and copy images to the clipboard.
@@ -22,6 +22,7 @@ Pengo brings screen capture, an image library, and an annotation editor into one
 |---|---|---|
 | X11 | Supported through the X11 capture backend | Native shortcut registration |
 | GNOME Wayland | Supported through the included WinProbe Shell extension | GNOME custom keybindings |
+| Wayland with layer shell (KDE Plasma, Sway, Hyprland, river, niri, COSMIC) | Supported through standard Wayland protocols; see the [layer-shell guide](docs/wayland-layer-shell.md) | GlobalShortcuts portal where available, compositor bindings to `pengo --shortcut`, or the optional evdev fallback |
 | Other Wayland desktops | Not supported yet; the library and editor remain available | Optional evdev input fallback |
 
 The **evdev fallback changes how shortcuts are received**. It does not add screen capture support to another Wayland compositor. It requires explicit consent and may request administrator authorization for keyboard access. See the [shortcut guide](docs/shortcut-fallback.md).
@@ -72,6 +73,7 @@ Node.js 22 and `npm ci` are needed for AppImage release tooling. The [developmen
 ## Documentation
 
 - [Development guide](docs/development.md)
+- [Wayland desktops with layer shell](docs/wayland-layer-shell.md)
 - [Global shortcuts and evdev permissions](docs/shortcut-fallback.md)
 - [AppImage updates, builds, and releases](docs/updates.md)
 - [Changelog](CHANGELOG.md)
@@ -81,3 +83,7 @@ Node.js 22 and `npm ci` are needed for AppImage release tooling. The [developmen
 Pengo's GNOME shortcut integration, evdev fallback, and AppImage update flow include code adapted from **Sonux / Mixweave**. The capture extension retains its WinProbe identity for compatibility.
 
 The copied Sonux / Mixweave components are licensed under **GPL-3.0-only**. Their license is preserved in [licenses/Sonux-GPL-3.0.txt](licenses/Sonux-GPL-3.0.txt); dependency licenses remain with their respective projects.
+
+### Screenshot shelf
+
+Use **Ctrl+Shift+Space** (customizable in Settings), the tray menu, or `pengo --shelf` to open the left sidebar. Select multiple screenshots and drag them directly into other apps. Includes search, Arabic/English, light/dark themes, GTK Layer Shell and GNOME integration. See [desktop support and runtime dependencies](docs/screenshot-shelf.md).

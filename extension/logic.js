@@ -46,7 +46,7 @@ const BLUR_RADIUS = [6, 12, 22]; // logical px
 const TEXT_BGS = ['none', 'dark', 'light'];
 
 const ACCENT = 'rgba(64, 140, 255, 1)';
-const PANEL = 'background-color: rgba(24, 24, 28, 0.93); border-radius: 16px; padding: 6px 8px; ' +
+const PANEL = 'background-color: rgba(24, 24, 28, 0.93); border-radius: 18px; padding: 8px 10px; ' +
               'border: 1px solid rgba(255, 255, 255, 0.09); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); spacing: 4px;';
 const LABEL = 'color: rgba(255,255,255,0.72); font-size: 12px; font-weight: 600; padding: 0 4px;';
 
@@ -286,9 +286,105 @@ class Logic {
     constructor() {
         this._area = null;
         this._picked = null;
+        this._shelves = new Map();
+        this._shelfMap = global.window_manager.connect('map', (_wm, actor) => this._trackShelf(actor.meta_window, true));
+        this._shelfMonitors = Main.layoutManager.connect('monitors-changed', () => {
+            for (const win of this._shelves.keys()) this._queueShelf(win);
+        });
+        for (const actor of global.get_window_actors()) this._trackShelf(actor.meta_window, false);
+    }
+
+    ShelfVersion() { return 2; }
+
+    // The client maps transparently and only reveals after both the Wayland
+    // configure and Shell's initial map animation have reached their destination.
+    ShelfPlaced() {
+        for (const [win, state] of this._shelves) {
+            const bounds = this._shelfBounds(state);
+            const actor = win.get_compositor_private();
+            if (!bounds || !actor) continue;
+            const rect = win.get_frame_rect();
+            if (rect.x === bounds.x && rect.y === bounds.y && rect.width === bounds.width && rect.height === bounds.height
+                && !actor.get_transition('scale-x') && !actor.get_transition('scale-y')
+                && !actor.get_transition('translation-x') && !actor.get_transition('translation-y')) { state.placed = true; return true; }
+        }
+        return false;
+    }
+
+    _trackShelf(win, activate) {
+        if (!win || win.get_gtk_application_id() !== 'dev.sonux.PengoShelf' || this._shelves.has(win)) return;
+        const [x, y] = global.get_pointer();
+        const monitor = Main.layoutManager.monitors.find(m => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height)
+            || Main.layoutManager.primaryMonitor;
+        if (!monitor) return;
+        const state = {monitor: monitor.index, signals: [], pending: 0, above: win.is_above(), sticky: win.is_on_all_workspaces()};
+        this._shelves.set(win, state);
+        state.signals.push(win.connect('size-changed', () => this._queueShelf(win)));
+        state.signals.push(win.connect('position-changed', () => {
+            if (state.placed && !state.placing) {
+                const r = win.get_frame_rect();
+                state.x = r.x; state.y = r.y;
+                state.monitor = win.get_monitor();
+            } else if (!state.placing) this._queueShelf(win);
+        }));
+        state.signals.push(win.connect('unmanaged', () => this._forgetShelf(win)));
+        win.make_above();
+        win.stick();
+        this._placeShelf(win);
+        this._queueShelf(win);
+        if (activate) Main.activateWindow(win);
+    }
+
+    _queueShelf(win) {
+        const state = this._shelves.get(win);
+        if (!state || state.pending) return;
+        state.pending = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            state.pending = 0;
+            if (win.get_compositor_private()) this._placeShelf(win);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _shelfBounds(state) {
+        const index = Main.layoutManager.monitors[state.monitor] ? state.monitor : Main.layoutManager.primaryIndex;
+        if (index < 0) return null;
+        const area = Main.layoutManager.getWorkAreaForMonitor(index);
+        const width = Math.min(360, area.width - 24), height = Math.min(580, Math.max(240, area.height - 32));
+        return {index,
+            x: clamp(state.x ?? area.x + 8, area.x, area.x + area.width - width),
+            y: clamp(state.y ?? area.y + Math.floor((area.height - height) / 2), area.y, area.y + area.height - height), width, height};
+    }
+
+    _placeShelf(win) {
+        const state = this._shelves.get(win);
+        if (!state) return;
+        const bounds = this._shelfBounds(state);
+        if (!bounds) return;
+        const {index, x, y, width, height} = bounds;
+        state.placing = true;
+        if (win.get_monitor() !== index) win.move_to_monitor(index);
+        const rect = win.get_frame_rect();
+        if (rect.x !== x || rect.y !== y || rect.width !== width || rect.height !== height)
+            win.move_resize_frame(false, x, y, width, height);
+        state.placing = false;
+    }
+
+    _forgetShelf(win, restore = false) {
+        const state = this._shelves.get(win);
+        if (!state) return;
+        if (state.pending) GLib.source_remove(state.pending);
+        for (const id of state.signals) win.disconnect(id);
+        if (restore) {
+            if (!state.above) win.unmake_above();
+            if (!state.sticky) win.unstick();
+        }
+        this._shelves.delete(win);
     }
 
     destroy() {
+        global.window_manager.disconnect(this._shelfMap);
+        Main.layoutManager.disconnect(this._shelfMonitors);
+        for (const win of this._shelves.keys()) this._forgetShelf(win, true);
         this.Stop();
     }
 
@@ -426,6 +522,8 @@ class Logic {
         this._area.connect('scroll-event', (_a, ev) => this._onScroll(ev));
         Main.uiGroup.add_child(this._area);
 
+        this._toolbarDrag = null;
+        this._toolbarPosition = null;
         this._ui = new St.BoxLayout({vertical: true, reactive: true, style: 'spacing: 8px;'});
         this._bar = new St.BoxLayout({style: PANEL, x_align: Clutter.ActorAlign.CENTER});
         this._opts = new St.BoxLayout({style: PANEL, x_align: Clutter.ActorAlign.CENTER});
@@ -742,6 +840,19 @@ class Logic {
     _rebuildUi() {
         if (!this._bar) return;
         this._bar.destroy_all_children();
+        const grip = this._iconButton(cr => {
+            for (const x of [7, 15]) for (const y of [5, 11, 17]) {
+                cr.arc(x, y, 1.2, 0, 2 * Math.PI); cr.fill();
+            }
+        }, 'Move toolbar', 'Drag to reposition', () => {});
+        grip.accessible_name = 'Move capture toolbar';
+        grip.connect('button-press-event', (_actor, ev) => {
+            if (ev.get_button() !== Clutter.BUTTON_PRIMARY) return Clutter.EVENT_PROPAGATE;
+            const [x, y] = ev.get_coords();
+            this._toolbarDrag = {x: x - this._ui.x, y: y - this._ui.y};
+            return Clutter.EVENT_STOP;
+        });
+        this._bar.add_child(grip);
         for (const [id, name, hint] of TOOLS) {
             this._bar.add_child(this._iconButton(ICONS[id], name, hint, () => this._setTool(id), id === this._tool));
             if (id === 'select' || id === 'arrow' || id === 'text') this._bar.add_child(this._separator());
@@ -810,7 +921,8 @@ class Logic {
         const [, natOpts] = this._opts.get_preferred_width(-1);
         const [, natHint] = this._hintLabel.get_preferred_width(-1);
         const nat = Math.max(natBar, natOpts, natHint);
-        this._ui.set_position(Math.round(m.x + (m.width - nat) / 2), m.y + 14);
+        const pos = this._toolbarPosition || {x: Math.round(m.x + (m.width - nat) / 2), y: m.y + 14};
+        this._ui.set_position(clamp(pos.x, 0, Math.max(0, global.stage.width - nat)), pos.y);
         this._ui.set_width(nat);
         if (this._picker) this._placePicker();
     }
@@ -1070,6 +1182,7 @@ class Logic {
     }
 
     _onRelease(ev) {
+        if (this._toolbarDrag) { this._toolbarDrag = null; return Clutter.EVENT_STOP; }
         if (this._overUi(ev) || ev.get_button() !== Clutter.BUTTON_PRIMARY || !this._press)
             return Clutter.EVENT_PROPAGATE;
         this._press = null;
@@ -1312,6 +1425,16 @@ class Logic {
             this._rebuildUi();
         }
 
+        if (this._toolbarDrag) {
+            if (!(global.get_pointer()[2] & Clutter.ModifierType.BUTTON1_MASK)) this._toolbarDrag = null;
+            else {
+                const x = clamp(px - this._toolbarDrag.x, 0, Math.max(0, W - this._ui.width));
+                const y = clamp(py - this._toolbarDrag.y, 0, Math.max(0, H - this._ui.height));
+                this._toolbarPosition = {x, y}; this._ui.set_position(x, y);
+                if (this._picker) this._placePicker();
+                return;
+            }
+        }
         if (this._tool !== 'select') {
             this._hideAnts();
             const a = this._cur;

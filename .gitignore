@@ -12,3 +12,4 @@ upload/
 github-files-update/
 __pycache__/
 *.py[cod]
+src-tauri/bundle-libs/
